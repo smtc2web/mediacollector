@@ -98,6 +98,14 @@ impl Drop for FakePlayer {
 }
 
 #[allow(clippy::field_reassign_with_default)]
+fn file_url(path: &std::path::Path) -> String {
+    use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
+
+    const SET: &AsciiSet = &CONTROLS.add(b' ').add(b'%').add(b'#').add(b'?');
+    let encoded = utf8_percent_encode(path.to_str().expect("utf-8 path"), SET);
+    format!("file://{encoded}")
+}
+
 fn manager() -> Manager {
     let mut options = ManagerOptions::default();
     options.poll_interval_playing = Duration::from_millis(50);
@@ -206,9 +214,7 @@ fn discovers_updates_artwork_and_removes_a_player() {
     let directory = tempfile::tempdir().expect("temp dir");
     let artwork_path = directory.path().join("封面 a.jpg");
     std::fs::write(&artwork_path, [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x00]).expect("write artwork");
-    let artwork_url = url::Url::from_file_path(&artwork_path)
-        .expect("file url")
-        .to_string();
+    let artwork_url = file_url(&artwork_path);
 
     fake.send(Command::Metadata(
         Metadata::builder()

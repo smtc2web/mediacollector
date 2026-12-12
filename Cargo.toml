@@ -27,7 +27,7 @@ optional = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mpris = "2.1"
-url = "2"
+percent-encoding = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.101", features = [

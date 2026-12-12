@@ -379,7 +379,7 @@ fn select(sessions, filter, os_current, last_change, selection):
 | 来源 | 行为 |
 | --- | --- |
 | Windows `Thumbnail` | 读取流；超过 `max_bytes` 放弃；魔数嗅探 MIME；返回 `Bytes` |
-| Linux `file://` | `url::Url` 解析 + `to_file_path()` 百分号解码；读文件；返回 `Bytes` |
+| Linux `file://` | 手工解析 `file:` + `percent_decode_str` 解码；读文件；返回 `Bytes` |
 | Linux 绝对路径 | 兼容少数直接给路径的播放器；读文件；返回 `Bytes` |
 | Linux http(s)/其它 | 不抓取，原样返回 `Url` |
 | 空/缺失 | `None` |
@@ -583,7 +583,7 @@ thiserror = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mpris = "2.1"
-url = "2"
+percent-encoding = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.101", features = [
@@ -611,7 +611,7 @@ features = ["tracing"]
 
 - `#![deny(unsafe_code)]`（仅 Windows COM 初始化处局部 `#[allow(unsafe_code)]`）、`#![warn(missing_docs)]`（公共项全部写英文 rustdoc）。
 - MSRV 1.85：edition 2024 下限；`windows 0.101` 已确认 `rust-version = 1.85`；`mpris 2.1` 为 1.54。新代码避免 let-chains（1.88）和其它高于 1.85 的语言特性。
-- 不引入 tokio、serde、reqwest、image；`url` 只在 Linux 用于 `file://` 解码。
+- 不引入 tokio、serde、reqwest、image；`percent-encoding` 只在 Linux 用于 `file://` 解码。不依赖 `url`，避免 ICU/IDNA 抬高 MSRV。
 - `vendored-dbus` 若在非 Linux target 上引发 Cargo feature 解析问题，则在 README 里给 `--features mpris/dbus-vendored` 的用法或拆成 Linux-only 文档。
 - `tracing` 只发事件，不初始化 subscriber；默认完全静默。
 
