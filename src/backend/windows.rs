@@ -1,9 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use windows::Foundation::{DateTime, TimeSpan, TypedEventHandler};
+use windows::Foundation::{
+    AsyncStatus, DateTime, IAsyncOperation, IAsyncOperationWithProgress, TimeSpan,
+    TypedEventHandler,
+};
 use windows::Management::Deployment::PackageManager;
 use windows::Media::Control::{
     CurrentSessionChangedEventArgs, GlobalSystemMediaTransportControlsSession as SmtcSession,
@@ -27,6 +31,56 @@ use crate::util::{display_name, mime};
 
 const THUMBNAIL_SOURCE: &str = "thumbnail";
 
+/// How long to wait for a WinRT async operation to leave the `Started` state.
+const ASYNC_TIMEOUT: Duration = Duration::from_secs(5);
+/// Sleep between two `Status()` probes.
+const ASYNC_POLL_INTERVAL: Duration = Duration::from_millis(2);
+
+/// Waits for a WinRT operation to finish before reading its result.
+///
+/// `windows` 0.101 exposes only the raw COM members of `IAsyncOperation`:
+/// calling `GetResults()` while the operation is still `Started` fails with
+/// `E_ILLEGAL_METHOD_CALL` (0x8000_000E), so the completion state has to be
+/// polled first. Once the operation has settled, `GetResults()` returns either
+/// the value or the error the operation actually failed with.
+fn await_async<TResult: windows::core::RuntimeType>(
+    operation: &IAsyncOperation<TResult>,
+) -> std::result::Result<TResult, windows::core::Error> {
+    wait_until_settled(|| operation.Status(), || operation.Cancel())?;
+    operation.GetResults()
+}
+
+/// Same as [`await_async`] for operations that report progress.
+fn await_async_with_progress<
+    TResult: windows::core::RuntimeType,
+    TProgress: windows::core::RuntimeType,
+>(
+    operation: &IAsyncOperationWithProgress<TResult, TProgress>,
+) -> std::result::Result<TResult, windows::core::Error> {
+    wait_until_settled(|| operation.Status(), || operation.Cancel())?;
+    operation.GetResults()
+}
+
+/// Polls the completion state until the operation leaves `Started`, so that
+/// `GetResults()` is only ever called on a settled operation.
+fn wait_until_settled(
+    status: impl Fn() -> std::result::Result<AsyncStatus, windows::core::Error>,
+    cancel: impl Fn() -> std::result::Result<(), windows::core::Error>,
+) -> std::result::Result<(), windows::core::Error> {
+    let deadline = Instant::now() + ASYNC_TIMEOUT;
+    while matches!(status(), Ok(AsyncStatus::Started)) {
+        if Instant::now() >= deadline {
+            let _ = cancel();
+            return Err(windows::core::Error::new(
+                windows::core::HRESULT(0x8000_4004_u32 as _),
+                "SMTC operation did not complete in time",
+            ));
+        }
+        thread::sleep(ASYNC_POLL_INTERVAL);
+    }
+    Ok(())
+}
+
 pub(crate) fn create(
     options: ManagerOptions,
     wake_rx: Receiver<Wake>,
@@ -35,7 +89,7 @@ pub(crate) fn create(
     let apartment = Apartment::init();
 
     let manager = SmtcManager::RequestAsync()
-        .and_then(|operation| operation.GetResults())
+        .and_then(|operation| await_async(&operation))
         .map_err(|error| {
             Error::BackendUnavailable(format!("SMTC session manager unavailable: {error}"))
         })?;
@@ -219,7 +273,7 @@ impl WindowsBackend {
 
         let media = session
             .TryGetMediaPropertiesAsync()
-            .and_then(|operation| operation.GetResults())
+            .and_then(|operation| await_async(&operation))
             .map_err(|error| session_error(id, error))?;
 
         let (duration, position) = timeline(session, rate);
@@ -534,7 +588,7 @@ fn unsubscribe_session(session: &SmtcSession, handlers: &SessionHandlers) {
 fn fetch_thumbnail(thumbnail: &IRandomAccessStreamReference, max_bytes: usize) -> Option<Vec<u8>> {
     let stream = thumbnail
         .OpenReadAsync()
-        .and_then(|operation| operation.GetResults())
+        .and_then(|operation| await_async(&operation))
         .ok()?;
     let size = stream.Size().ok()?;
     if size == 0 || size > max_bytes as u64 {
@@ -544,7 +598,7 @@ fn fetch_thumbnail(thumbnail: &IRandomAccessStreamReference, max_bytes: usize) -
     let buffer = Buffer::Create(size as u32).ok()?;
     let buffer = stream
         .ReadAsync(&buffer, size as u32, InputStreamOptions::ReadAhead)
-        .and_then(|operation| operation.GetResults())
+        .and_then(|operation| await_async_with_progress(&operation))
         .ok()?;
     let reader = DataReader::FromBuffer(&buffer).ok()?;
     let length = buffer.Length().ok()? as usize;

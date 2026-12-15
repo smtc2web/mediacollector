@@ -492,7 +492,7 @@ trait Backend {
 事实基线：`windows 0.101.0`（MIT/Apache-2.0，`rust-version = 1.85`，2026-11-30 发布）。需要的 feature：`Foundation`、`Foundation_Collections`、`Media_Control`、`Storage`、`Storage_Streams`、`Management_Deployment`、`Win32_System_WinRT`（以实际编译为准）。
 
 - worker 线程调用 `RoInitialize(RO_INIT_MULTITHREADED)` 初始化 COM 公寓（唯一一处 `#[allow(unsafe_code)]`）；线程退出时 `RoUninitialize`。若线程已有其它 apartment，保持原状。
-- `GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get()`。
+- `GlobalSystemMediaTransportControlsSessionManager::RequestAsync()`，轮询 `Status()` 直到离开 `Started` 再取 `GetResults()`。`windows 0.101` 只暴露 COM 原生成员、没有 0.58 的阻塞 `get()`，提前调用 `GetResults()` 会返回 `E_ILLEGAL_METHOD_CALL`（0x8000000E）；`TryGetMediaPropertiesAsync`、缩略图的 `OpenReadAsync` / `ReadAsync` 共用同一等待逻辑（超时 5s 后 `Cancel`）。
 - 订阅：
   - `SessionsChanged`：会话增删 → wake + 重新枚举；
   - 每个 session 的 `PlaybackInfoChanged`、`MediaPropertiesChanged`、`TimelinePropertiesChanged`：只 wake；
