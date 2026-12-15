@@ -38,10 +38,14 @@ macOS 没有公开的跨应用「正在播放」读取 API：`MPNowPlayingInfoCe
 
 ```toml
 [dependencies]
-mediacollector = "0.0"
+mediacollector = "0.0.2"
 ```
 
-`0.0.1` 发布前先用 path / git 依赖：
+`0.0.1` 在 Windows 上不可用：SMTC 后端过早读取 WinRT 异步结果，任何查询都会返回
+`BackendUnavailable`，Windows 请锁 `0.0.2` 及以上。Linux 侧只是 `file://` 封面的
+百分号编码解码有问题，本版本起修好。
+
+想直接跟仓库而不是 crates.io：
 
 ```toml
 [dependencies]
@@ -51,7 +55,7 @@ mediacollector = { path = "../mediacollector" }
 Linux 下通过 `mpris` crate 链接系统 libdbus。静态/musl 构建可开 vendored：
 
 ```toml
-mediacollector = { version = "0.0", features = ["vendored-dbus"] }
+mediacollector = { version = "0.0.2", features = ["vendored-dbus"] }
 ```
 
 ## 快速开始

@@ -47,10 +47,15 @@ the consumer.
 
 ```toml
 [dependencies]
-mediacollector = "0.0"
+mediacollector = "0.0.2"
 ```
 
-Until `0.0.1` is published, use a path or git dependency:
+`0.0.1` is unusable on Windows: the SMTC backend read each WinRT async result
+too early, so every query returned `BackendUnavailable`. Pin `0.0.2` or newer
+there. Linux worked apart from `file://` artwork URLs, whose percent-encoding is
+decoded properly only from this release on.
+
+To work against the repository instead of the registry:
 
 ```toml
 [dependencies]
@@ -61,7 +66,7 @@ On Linux the library links against the system D-Bus library through the
 `mpris` crate. For static or musl builds, enable the vendored D-Bus feature:
 
 ```toml
-mediacollector = { version = "0.0", features = ["vendored-dbus"] }
+mediacollector = { version = "0.0.2", features = ["vendored-dbus"] }
 ```
 
 ## Quick start

@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 0.0.2 - 2026-12-15
 
 ### Fixed
 
@@ -14,6 +14,11 @@ All notable changes to this project are documented here.
   reported. `RequestAsync`, `TryGetMediaPropertiesAsync`, and the thumbnail
   `OpenReadAsync` / `ReadAsync` pair all wait on `Status()` now (2 ms polling,
   5 s deadline, then `Cancel`).
+- Linux MPRIS backend: `file://` artwork URLs are decoded without the `url`
+  crate, so percent-encoded paths (spaces, CJK, `\` separators) resolve to a
+  real file instead of a literal `%20` path, and a non-`file` scheme is rejected
+  rather than treated as a path. This also drops the idna/ICU dependency chain
+  that needed Rust 1.86/1.88 and broke the 1.85 MSRV build.
 
 ## 0.0.1 - 2026-12-12
 
