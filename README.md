@@ -1,5 +1,10 @@
 # mediacollector
 
+[![CI](https://github.com/smtc2web/mediacollector/actions/workflows/ci.yml/badge.svg)](https://github.com/smtc2web/mediacollector/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/mediacollector.svg)](https://crates.io/crates/mediacollector)
+[![docs.rs](https://docs.rs/mediacollector/badge.svg)](https://docs.rs/mediacollector)
+[![MSRV](https://img.shields.io/badge/MSRV-1.85-blue.svg)](Cargo.toml)
+
 Cross-platform, read-only media session collection for Rust.
 
 `mediacollector` reads the sessions exposed by Windows SMTC and Linux MPRIS,
@@ -47,7 +52,7 @@ the consumer.
 
 ```toml
 [dependencies]
-mediacollector = "0.0.2"
+mediacollector = "0.0.3"
 ```
 
 `0.0.1` is unusable on Windows: the SMTC backend read each WinRT async result
@@ -66,7 +71,7 @@ On Linux the library links against the system D-Bus library through the
 `mpris` crate. For static or musl builds, enable the vendored D-Bus feature:
 
 ```toml
-mediacollector = { version = "0.0.2", features = ["vendored-dbus"] }
+mediacollector = { version = "0.0.3", features = ["vendored-dbus"] }
 ```
 
 ## Quick start
@@ -187,6 +192,15 @@ Use `cargo run --example sessions` / `cargo run --example watch` for a manual
 smoke test.
 
 The design notes live in `docs/design.md`.
+
+## Releasing
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it checks the tag
+against `Cargo.toml` and `CHANGELOG.md`, verifies the crate, publishes to
+crates.io through Trusted Publishing (OIDC, no stored token), and creates a
+GitHub release with the packaged `.crate` attached. See
+[`docs/releasing.md`](docs/releasing.md) for the one-time crates.io and GitHub
+environment setup and the step-by-step release checklist.
 
 ## License
 

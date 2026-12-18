@@ -1,5 +1,10 @@
 # mediacollector
 
+[![CI](https://github.com/smtc2web/mediacollector/actions/workflows/ci.yml/badge.svg)](https://github.com/smtc2web/mediacollector/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/mediacollector.svg)](https://crates.io/crates/mediacollector)
+[![docs.rs](https://docs.rs/mediacollector/badge.svg)](https://docs.rs/mediacollector)
+[![MSRV](https://img.shields.io/badge/MSRV-1.85-blue.svg)](Cargo.toml)
+
 跨平台、只读的 Rust 媒体会话采集库。
 
 `mediacollector` 读取 Windows SMTC 与 Linux MPRIS 暴露的播放会话，统一成一套数据模型，
@@ -38,7 +43,7 @@ macOS 没有公开的跨应用「正在播放」读取 API：`MPNowPlayingInfoCe
 
 ```toml
 [dependencies]
-mediacollector = "0.0.2"
+mediacollector = "0.0.3"
 ```
 
 `0.0.1` 在 Windows 上不可用：SMTC 后端过早读取 WinRT 异步结果，任何查询都会返回
@@ -55,7 +60,7 @@ mediacollector = { path = "../mediacollector" }
 Linux 下通过 `mpris` crate 链接系统 libdbus。静态/musl 构建可开 vendored：
 
 ```toml
-mediacollector = { version = "0.0.2", features = ["vendored-dbus"] }
+mediacollector = { version = "0.0.3", features = ["vendored-dbus"] }
 ```
 
 ## 快速开始
@@ -165,6 +170,13 @@ Windows 集成测试不自动化（需要真实 SMTC 会话）；用
 `cargo run --example sessions` / `cargo run --example watch` 做手工冒烟。
 
 设计文档见 `docs/design.md`。
+
+## 发布
+
+推送 `vX.Y.Z` tag 会触发 `.github/workflows/release.yml`：校验 tag、`Cargo.toml`
+版本和 `CHANGELOG.md` 小节，运行检查与测试，通过 Trusted Publishing（OIDC，无需
+保存 token）发布到 crates.io，并创建附带 `.crate` 的 GitHub Release。
+crates.io / GitHub 的一次性配置与发布步骤见 [`docs/releasing.md`](docs/releasing.md)。
 
 ## License
 

@@ -1,0 +1,132 @@
+name: Release
+
+# Pushing a `vX.Y.Z` tag starts a release. The tag must match the version in
+# Cargo.toml; the job then verifies the crate, publishes it to crates.io with a
+# short-lived token obtained through Trusted Publishing (OIDC), and creates the
+# matching GitHub release with the packaged `.crate` attached.
+#
+# One-time setup is described in docs/releasing.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    # Must match the environment configured on the crates.io Trusted Publisher.
+    environment: release
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # exchange a GitHub OIDC token for a crates.io token
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config dbus dbus-daemon dbus-x11
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check tag and changelog
+        id: version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publishing mediacollector $version from $GITHUB_REF_NAME"
+
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+
+          if ! grep -Eq "^## ${version//./\\.}( |$)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version' section"
+            exit 1
+          fi
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --all-targets --features tracing -- -D warnings
+
+      - name: Test
+        run: dbus-run-session -- cargo test --all-targets --features tracing
+
+      - name: Test documentation
+        run: dbus-run-session -- cargo test --doc --features tracing
+
+      # Builds exactly what will be uploaded and leaves it in target/package.
+      - name: Package
+        run: cargo package
+
+      - name: Check crates.io for an existing release
+        id: registry
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://crates.io/api/v1/crates/mediacollector/$VERSION")
+          if [ "$status" = "200" ]; then
+            echo "mediacollector $VERSION is already on crates.io, skipping publish"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate with crates.io
+        id: auth
+        if: steps.registry.outputs.exists != 'true'
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish to crates.io
+        if: steps.registry.outputs.exists != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        # The `.crate` was already built and verified by `cargo package`.
+        run: cargo publish --no-verify
+
+      - name: Extract changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v version="$VERSION" '
+            /^## / {
+              if (found) exit
+              line = substr($0, 4)
+              if (line == version || index(line, version " ") == 1) { found = 1; next }
+            }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::could not extract release notes for $VERSION"
+            exit 1
+          fi
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists, updating the .crate asset"
+            gh release upload "$GITHUB_REF_NAME" \
+              "target/package/mediacollector-$VERSION.crate" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "target/package/mediacollector-$VERSION.crate#Source distribution" \
+              --title "mediacollector $VERSION" \
+              --notes-file release-notes.md
+          fi

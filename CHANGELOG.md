@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## 0.0.3 - 2026-12-18
+
+### Added
+
+- GitHub Actions release pipeline (`.github/workflows/release.yml`): pushing a
+  `vX.Y.Z` tag verifies the crate, publishes it to crates.io, and creates a
+  GitHub release with the packaged `.crate` attached.
+- crates.io Trusted Publishing via OIDC (`rust-lang/crates-io-auth-action`); no
+  long-lived crates.io token is stored in the repository. Setup and the release
+  checklist live in `docs/releasing.md`.
+- CI now also runs `cargo package`, so packaging failures are caught before a
+  release, and superseded pull-request runs are cancelled.
+
 ## 0.0.2 - 2026-12-15
 
 ### Fixed
