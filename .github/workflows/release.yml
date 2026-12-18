@@ -28,7 +28,7 @@ jobs:
       contents: write # create the GitHub release
       id-token: write # exchange a GitHub OIDC token for a crates.io token
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Linux dependencies
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config dbus dbus-daemon dbus-x11
